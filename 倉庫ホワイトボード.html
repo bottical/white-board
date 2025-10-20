@@ -3,72 +3,155 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>作業配置ボード｜ホワイトボード代替</title>
-  <style>
-    :root{
-      --bg:#0b1220; --panel:#0f172a; --ink:#e5e7eb; --muted:#94a3b8; --accent:#60a5fa; --accent-2:#34d399; --danger:#ef4444; --border:#1f2937;
-      --area:#111827; --chip:#1f2937;
-    }
-    *{box-sizing:border-box}
-    html,body{height:100%}
-    body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 system-ui, -apple-system, Segoe UI, Roboto, Noto Sans JP, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji"}
-    .app{display:grid;grid-template-rows:auto 1fr;min-height:100vh}
-    header{
-      display:flex;align-items:center;gap:12px; padding:12px 16px; border-bottom:1px solid var(--border); background:linear-gradient(180deg, rgba(96,165,250,.07), transparent 70%), var(--panel);
-      position:sticky;top:0;z-index:40
-    }
-    header h1{font-size:16px;margin:0;font-weight:700;letter-spacing:.02em}
-    header .actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
-    button, .btn{appearance:none;border:1px solid var(--border);background:#111827;color:var(--ink);padding:8px 10px;border-radius:12px;cursor:pointer;transition:.15s;display:inline-flex;gap:6px;align-items:center}
-    button:hover{border-color:#2b3c55;transform:translateY(-1px)}
-    .btn-accent{background:linear-gradient(180deg, rgba(96,165,250,.15), rgba(96,165,250,.05));border-color:#1f3b63}
-    .btn-danger{background:linear-gradient(180deg, rgba(239,68,68,.15), rgba(239,68,68,.05));border-color:#4b1f29}
-    .layout{display:grid;grid-template-columns:280px 1fr; gap:14px; padding:14px}
-    @media(max-width:980px){.layout{grid-template-columns:1fr}}
+  <title>作業配置ホワイトボード</title>
+<style>
+  :root{
+    /* Light theme */
+    --bg:#ffffff; 
+    --panel:#ffffff; 
+    --ink:#0f172a; 
+    --muted:#64748b; 
+    --accent:#3b82f6; 
+    --accent-2:#10b981; 
+    --danger:#ef4444; 
+    --border:#e5e7eb;
+    --area:#f8fafc; 
+    --chip:#f1f5f9;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font:14px/1.6 system-ui, -apple-system, Segoe UI, Roboto, Noto Sans JP, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji"
+  }
+  .app{display:grid;grid-template-rows:auto 1fr;min-height:100vh}
+  header{
+    display:flex;align-items:center;gap:12px; 
+    padding:12px 16px; 
+    border-bottom:1px solid var(--border); 
+    background:linear-gradient(180deg, rgba(59,130,246,.06), transparent 70%), var(--panel);
+    position:sticky;top:0;z-index:40
+  }
+  header h1{font-size:16px;margin:0;font-weight:700;letter-spacing:.02em}
+  header .actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+  button, .btn{
+    appearance:none;
+    border:1px solid var(--border);
+    background:#ffffff;
+    color:var(--ink);
+    padding:8px 10px;border-radius:12px;
+    cursor:pointer;transition:.15s;
+    display:inline-flex;gap:6px;align-items:center
+  }
+  button:hover{border-color:#cbd5e1;transform:translateY(-1px)}
+  .btn-accent{
+    background:linear-gradient(180deg, rgba(59,130,246,.10), rgba(59,130,246,.04));
+    border-color:#c7d2fe
+  }
+  .btn-danger{
+    background:linear-gradient(180deg, rgba(239,68,68,.10), rgba(239,68,68,.04));
+    border-color:#fecaca
+  }
+  .layout{display:grid;grid-template-columns:280px 1fr; gap:14px; padding:14px}
+  @media(max-width:980px){.layout{grid-template-columns:1fr}}
 
-    /* 左ペイン（人員） */
-    .left{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:12px}
-    .section-title{font-weight:700;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.08em}
-    .people-list{display:grid;grid-template-columns:repeat(auto-fill, minmax(110px,1fr));gap:8px}
-    .person-chip{user-select:none;background:var(--chip);border:1px solid var(--border);border-radius:999px;padding:6px 10px;display:flex;align-items:center;gap:8px;cursor:grab}
-    .avatar{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;color:#0b1220;font-weight:700}
-    .name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .person-chip[data-assigned="true"]{opacity:.6}
+  /* 左ペイン（人員） */
+  .left{
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:16px;
+    padding:12px;
+    display:flex;flex-direction:column;gap:12px
+  }
+  .section-title{
+    font-weight:700;color:var(--muted);
+    font-size:12px;text-transform:uppercase;letter-spacing:.08em
+  }
+  .people-list{display:grid;grid-template-columns:repeat(auto-fill, minmax(110px,1fr));gap:8px}
+  .person-chip{
+    user-select:none;
+    background:var(--chip);
+    border:1px solid var(--border);
+    border-radius:999px;padding:6px 10px;
+    display:flex;align-items:center;gap:8px;cursor:grab
+  }
+  .avatar{
+    width:22px;height:22px;border-radius:50%;
+    display:grid;place-items:center;font-size:12px;
+    color:#0f172a;font-weight:700
+  }
+  .name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .person-chip[data-assigned="true"]{opacity:.6}
 
-    .add-inline{display:flex;gap:8px}
-    .add-inline input{flex:1; padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:#0b1220;color:var(--ink)}
+  .add-inline{display:flex;gap:8px}
+  .add-inline input{
+    flex:1; padding:8px 10px;border-radius:10px;
+    border:1px solid var(--border);
+    background:#ffffff;color:var(--ink)
+  }
 
-    /* 右ペイン（ボード） */
-    .board{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:12px;min-height:60vh;display:flex;flex-direction:column;gap:12px}
-    .areas{display:grid;grid-template-columns:repeat(auto-fill, minmax(280px, 1fr));gap:12px}
-    .area{background:var(--area);border:1px dashed #334155;border-radius:16px;padding:10px;min-height:220px;display:flex;flex-direction:column;gap:10px;position:relative}
-    .area-header{display:flex;align-items:center;gap:10px}
-    .area-title{font-weight:700}
-    .area-title[contenteditable="true"]{outline:none;border-bottom:1px dashed transparent}
-    .area-title:focus{border-color:#334155}
-    .area-tools{margin-left:auto;display:flex;gap:6px}
-    .dropzone{flex:1; border-radius:12px; padding:8px; display:flex; flex-wrap:wrap; gap:8px; align-content:flex-start; min-height:120px; border:1px dashed transparent}
-    .area.drag-over .dropzone{border-color:var(--accent)}
-    .tile-person{user-select:none; background:#0c1220;border:1px solid var(--border);border-radius:12px; padding:6px 8px; display:flex; align-items:center; gap:8px; cursor:grab; position:relative}
-    .tile-person .timer{font-variant-numeric:tabular-nums; color:var(--muted); font-size:12px}
-    .badge{position:absolute;top:6px;right:6px;background:var(--accent-2);color:#063; font-size:10px;padding:2px 6px;border-radius:999px}
+  /* 右ペイン（ボード） */
+  .board{
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:16px;padding:12px;
+    min-height:60vh;display:flex;flex-direction:column;gap:12px
+  }
+  .areas{display:grid;grid-template-columns:repeat(auto-fill, minmax(280px, 1fr));gap:12px}
+  .area{
+    background:var(--area);
+    border:1px dashed #cbd5e1;
+    border-radius:16px;padding:10px;
+    min-height:220px;display:flex;flex-direction:column;gap:10px;position:relative
+  }
+  .area-header{display:flex;align-items:center;gap:10px}
+  .area-title{font-weight:700}
+  .area-title[contenteditable="true"]{outline:none;border-bottom:1px dashed transparent}
+  .area-title:focus{border-color:#cbd5e1}
+  .area-tools{margin-left:auto;display:flex;gap:6px}
+  .dropzone{
+    flex:1; border-radius:12px; padding:8px; 
+    display:flex; flex-wrap:wrap; gap:8px; align-content:flex-start; 
+    min-height:120px; border:1px dashed transparent
+  }
+  .area.drag-over .dropzone{border-color:var(--accent)}
+  .tile-person{
+    user-select:none; 
+    background:#ffffff;
+    border:1px solid var(--border);
+    border-radius:12px; padding:6px 8px; 
+    display:flex; align-items:center; gap:8px; cursor:grab; position:relative
+  }
+  .tile-person .timer{font-variant-numeric:tabular-nums; color:var(--muted); font-size:12px}
+  .badge{
+    position:absolute;top:6px;right:6px;
+    background:var(--accent-2);color:#064e3b;
+    font-size:10px;padding:2px 6px;border-radius:999px
+  }
 
-    .summary{display:flex;gap:8px;flex-wrap:wrap}
-    .chip{border:1px solid var(--border);background:var(--chip);border-radius:999px;padding:6px 10px;font-size:12px;color:var(--muted)}
+  .summary{display:flex;gap:8px;flex-wrap:wrap}
+  .chip{
+    border:1px solid var(--border);
+    background:var(--chip);
+    border-radius:999px;padding:6px 10px;font-size:12px;color:var(--muted)
+  }
 
-    /* ドラッグ中のゴースト */
-    .drag-ghost{position:fixed; pointer-events:none; transform:translate(-50%,-50%); z-index:1000; opacity:.9}
+  /* ドラッグ中のゴースト */
+  .drag-ghost{position:fixed; pointer-events:none; transform:translate(-50%,-50%); z-index:1000; opacity:.9}
 
-    /* モーダル */
-    dialog{border:none;border-radius:16px; padding:0; background:#0b1220; color:var(--ink)}
-    dialog::backdrop{background:rgba(2,6,23,.6)}
-    .modal{min-width:320px;max-width:720px;border:1px solid var(--border);border-radius:16px;overflow:hidden}
-    .modal header{position:static;background:var(--panel);}
-    .modal .body{padding:16px}
-    table{width:100%;border-collapse:collapse}
-    th,td{border-bottom:1px solid var(--border);padding:8px 6px;text-align:left}
-    th{color:var(--muted);font-weight:600}
-  </style>
+  /* モーダル */
+  dialog{border:none;border-radius:16px; padding:0; background:#ffffff; color:var(--ink)}
+  dialog::backdrop{background:rgba(15,23,42,.25)}
+  .modal{min-width:320px;max-width:720px;border:1px solid var(--border);border-radius:16px;overflow:hidden}
+  .modal header{position:static;background:var(--panel);}
+  .modal .body{padding:16px}
+  table{width:100%;border-collapse:collapse}
+  th,td{border-bottom:1px solid var(--border);padding:8px 6px;text-align:left}
+  th{color:var(--muted);font-weight:600}
+</style>
+
 </head>
 <body>
 <div class="app">
@@ -255,15 +338,22 @@
     return el;
   }
 
-  function initials(name){
-    // 日本語1-2文字 or ローマ字頭2
-    const m = name.trim();
-    if(/^[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]+$/u.test(m)){
-      return m.slice(0,2);
-    }
-    const parts = m.split(/\s+/);
-    return (parts[0][0]||'').toUpperCase() + (parts[1]?.[0]||'').toUpperCase();
+function initials(name){
+  const m = (name || "").trim();
+  if (!m) return "";
+
+  // 可能ならグラフェム単位で先頭1文字（濁点つき等も安全）
+  if (typeof Intl !== "undefined" && Intl.Segmenter) {
+    const seg = new Intl.Segmenter("ja", { granularity: "grapheme" });
+    const iter = seg.segment(m)[Symbol.iterator]().next();
+    const g = iter.value?.segment || m[0];
+    return g.toUpperCase();
   }
+
+  // フォールバック：先頭のUnicodeコードポイント1つ
+  const first = Array.from(m)[0] || "";
+  return first.toUpperCase();
+}
   function escapeHtml(s){return s.replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));}
 
   // --- ドラッグ&ドロップ（Pointer Eventsベース, タッチ対応） ---
