@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>作業配置ボード｜ホワイトボード代替</title>
+  <style>
+    :root{
+      --bg:#0b1220; --panel:#0f172a; --ink:#e5e7eb; --muted:#94a3b8; --accent:#60a5fa; --accent-2:#34d399; --danger:#ef4444; --border:#1f2937;
+      --area:#111827; --chip:#1f2937;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 system-ui, -apple-system, Segoe UI, Roboto, Noto Sans JP, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji"}
+    .app{display:grid;grid-template-rows:auto 1fr;min-height:100vh}
+    header{
+      display:flex;align-items:center;gap:12px; padding:12px 16px; border-bottom:1px solid var(--border); background:linear-gradient(180deg, rgba(96,165,250,.07), transparent 70%), var(--panel);
+      position:sticky;top:0;z-index:40
+    }
+    header h1{font-size:16px;margin:0;font-weight:700;letter-spacing:.02em}
+    header .actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+    button, .btn{appearance:none;border:1px solid var(--border);background:#111827;color:var(--ink);padding:8px 10px;border-radius:12px;cursor:pointer;transition:.15s;display:inline-flex;gap:6px;align-items:center}
+    button:hover{border-color:#2b3c55;transform:translateY(-1px)}
+    .btn-accent{background:linear-gradient(180deg, rgba(96,165,250,.15), rgba(96,165,250,.05));border-color:#1f3b63}
+    .btn-danger{background:linear-gradient(180deg, rgba(239,68,68,.15), rgba(239,68,68,.05));border-color:#4b1f29}
+    .layout{display:grid;grid-template-columns:280px 1fr; gap:14px; padding:14px}
+    @media(max-width:980px){.layout{grid-template-columns:1fr}}
+
+    /* 左ペイン（人員） */
+    .left{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:12px}
+    .section-title{font-weight:700;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.08em}
+    .people-list{display:grid;grid-template-columns:repeat(auto-fill, minmax(110px,1fr));gap:8px}
+    .person-chip{user-select:none;background:var(--chip);border:1px solid var(--border);border-radius:999px;padding:6px 10px;display:flex;align-items:center;gap:8px;cursor:grab}
+    .avatar{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;color:#0b1220;font-weight:700}
+    .name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .person-chip[data-assigned="true"]{opacity:.6}
+
+    .add-inline{display:flex;gap:8px}
+    .add-inline input{flex:1; padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:#0b1220;color:var(--ink)}
+
+    /* 右ペイン（ボード） */
+    .board{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:12px;min-height:60vh;display:flex;flex-direction:column;gap:12px}
+    .areas{display:grid;grid-template-columns:repeat(auto-fill, minmax(280px, 1fr));gap:12px}
+    .area{background:var(--area);border:1px dashed #334155;border-radius:16px;padding:10px;min-height:220px;display:flex;flex-direction:column;gap:10px;position:relative}
+    .area-header{display:flex;align-items:center;gap:10px}
+    .area-title{font-weight:700}
+    .area-title[contenteditable="true"]{outline:none;border-bottom:1px dashed transparent}
+    .area-title:focus{border-color:#334155}
+    .area-tools{margin-left:auto;display:flex;gap:6px}
+    .dropzone{flex:1; border-radius:12px; padding:8px; display:flex; flex-wrap:wrap; gap:8px; align-content:flex-start; min-height:120px; border:1px dashed transparent}
+    .area.drag-over .dropzone{border-color:var(--accent)}
+    .tile-person{user-select:none; background:#0c1220;border:1px solid var(--border);border-radius:12px; padding:6px 8px; display:flex; align-items:center; gap:8px; cursor:grab; position:relative}
+    .tile-person .timer{font-variant-numeric:tabular-nums; color:var(--muted); font-size:12px}
+    .badge{position:absolute;top:6px;right:6px;background:var(--accent-2);color:#063; font-size:10px;padding:2px 6px;border-radius:999px}
+
+    .summary{display:flex;gap:8px;flex-wrap:wrap}
+    .chip{border:1px solid var(--border);background:var(--chip);border-radius:999px;padding:6px 10px;font-size:12px;color:var(--muted)}
+
+    /* ドラッグ中のゴースト */
+    .drag-ghost{position:fixed; pointer-events:none; transform:translate(-50%,-50%); z-index:1000; opacity:.9}
+
+    /* モーダル */
+    dialog{border:none;border-radius:16px; padding:0; background:#0b1220; color:var(--ink)}
+    dialog::backdrop{background:rgba(2,6,23,.6)}
+    .modal{min-width:320px;max-width:720px;border:1px solid var(--border);border-radius:16px;overflow:hidden}
+    .modal header{position:static;background:var(--panel);}
+    .modal .body{padding:16px}
+    table{width:100%;border-collapse:collapse}
+    th,td{border-bottom:1px solid var(--border);padding:8px 6px;text-align:left}
+    th{color:var(--muted);font-weight:600}
+  </style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>作業配置ボード</h1>
+    <div class="summary" id="summary"></div>
+    <div class="actions">
+      <button class="btn btn-accent" id="exportCsv">CSV書き出し</button>
+      <button class="btn" id="historyBtn">履歴を見る</button>
+      <button class="btn btn-danger" id="resetBtn">リセット</button>
+      <span class="chip" id="clock">--:--:--</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- 左：人員 -->
+    <aside class="left">
+      <div class="section-title">人員</div>
+      <div class="people-list" id="peopleList"></div>
+      <div class="add-inline">
+        <input id="newPersonName" placeholder="名前を追加 (Enter)" />
+        <button id="addPerson" class="btn">追加</button>
+      </div>
+      <div class="section-title">テンプレ</div>
+      <div style="color:var(--muted);font-size:12px">左の人員をドラッグして右のエリアに配置。移動すると前エリアの滞在時間が履歴に記録されます。</div>
+    </aside>
+
+    <!-- 右：ボード -->
+    <main class="board">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <div class="section-title">エリア</div>
+        <button id="addArea" class="btn">エリア追加</button>
+      </div>
+      <div class="areas" id="areas"></div>
+    </main>
+  </div>
+</div>
+
+<!-- 履歴モーダル -->
+<dialog id="historyModal">
+  <div class="modal">
+    <header><h1 style="padding:10px 12px">滞在履歴</h1></header>
+    <div class="body">
+      <div id="historyTableWrap"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">
+        <button class="btn" id="closeHistory">閉じる</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<script>
+(function(){
+  // --- 状態管理（localStorage保存） ---
+  const LS_KEY = 'workboard:v1';
+  let state = loadState() || seedState();
+
+  function seedState(){
+    const palette = ['#93c5fd','#fda4af','#fcd34d','#6ee7b7','#c4b5fd','#fda4af','#a7f3d0','#f9a8d4'];
+    const areas = [
+      {id:nid(), name:'入荷検品', order:0},
+      {id:nid(), name:'棚入れ', order:1},
+      {id:nid(), name:'ピッキング', order:2},
+      {id:nid(), name:'梱包', order:3},
+    ];
+    const people = ['佐藤','鈴木','高橋','田中','伊藤','渡辺'].map((n,i)=>({
+      id:nid(), name:n, color:palette[i%palette.length], currentAreaId:null, enteredAt:null
+    }));
+    return {areas, people, history:[]};
+  }
+
+  function saveState(){ localStorage.setItem(LS_KEY, JSON.stringify(state)); }
+  function loadState(){ try{ return JSON.parse(localStorage.getItem(LS_KEY)); }catch(e){ return null; } }
+
+  // --- ユーティリティ ---
+  function nid(){ return Math.random().toString(36).slice(2,9); }
+  function fmt(ms){ if(ms==null) return '--:--:--'; const s=Math.floor(ms/1000); const h=String(Math.floor(s/3600)).padStart(2,'0'); const m=String(Math.floor((s%3600)/60)).padStart(2,'0'); const sec=String(s%60).padStart(2,'0'); return `${h}:${m}:${sec}`; }
+  function now(){ return Date.now(); }
+  function download(filename, text){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'})); a.download=filename; a.click(); URL.revokeObjectURL(a.href); }
+  function csvEscape(s){ if(s==null) return ''; s=String(s); return /[",\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s; }
+
+  // --- レンダリング ---
+  const peopleListEl = document.getElementById('peopleList');
+  const areasEl = document.getElementById('areas');
+  const summaryEl = document.getElementById('summary');
+
+  function render(){
+    renderPeople();
+    renderAreas();
+    renderSummary();
+    saveState();
+  }
+
+  function renderPeople(){
+    peopleListEl.innerHTML = '';
+    state.people.forEach(p=>{
+      const chip = document.createElement('div');
+      chip.className = 'person-chip';
+      chip.dataset.personId = p.id;
+      chip.dataset.assigned = Boolean(p.currentAreaId);
+      chip.innerHTML = `
+        <div class="avatar" style="background:${p.color}">${initials(p.name)}</div>
+        <div class="name">${escapeHtml(p.name)}</div>
+      `;
+      makeDraggable(chip, p.id, {isFromList:true});
+      peopleListEl.appendChild(chip);
+    });
+  }
+
+  function renderAreas(){
+    areasEl.innerHTML = '';
+    state.areas.sort((a,b)=>a.order-b.order).forEach(area=>{
+      const box = document.createElement('section');
+      box.className = 'area';
+      box.dataset.areaId = area.id;
+      box.innerHTML = `
+        <div class="area-header">
+          <div class="area-title" contenteditable="true" data-area-title>${escapeHtml(area.name)}</div>
+          <div class="area-tools">
+            <button class="btn" data-area-action="rename">名称</button>
+            <button class="btn btn-danger" data-area-action="delete">削除</button>
+          </div>
+        </div>
+        <div class="dropzone" data-dropzone></div>
+      `;
+      const dropzone = box.querySelector('[data-dropzone]');
+      enableDropzone(box, dropzone, area.id);
+
+      // 既存配置者を描画
+      state.people.filter(p=>p.currentAreaId===area.id).forEach(p=>{
+        dropzone.appendChild(personTile(p));
+      });
+
+      // タイトル編集
+      const titleEl = box.querySelector('[data-area-title]');
+      titleEl.addEventListener('blur', ()=>{ area.name = titleEl.innerText.trim() || area.name; saveState(); renderSummary(); });
+
+      // ツール
+      box.addEventListener('click', (e)=>{
+        const act = e.target.closest('[data-area-action]')?.dataset.areaAction;
+        if(!act) return;
+        if(act==='delete'){
+          if(confirm('このエリアを削除しますか？\n（配置中の人員は未配置になります）')){
+            // 外す
+            state.people.forEach(p=>{ if(p.currentAreaId===area.id){ closeStintIfAny(p); p.currentAreaId=null; p.enteredAt=null; }});
+            state.areas = state.areas.filter(a=>a.id!==area.id);
+            render();
+          }
+        }
+        if(act==='rename'){
+          setTimeout(()=>titleEl.focus(),0);
+        }
+      });
+
+      areasEl.appendChild(box);
+    });
+  }
+
+  function renderSummary(){
+    // 各エリア在席数
+    summaryEl.innerHTML='';
+    state.areas.forEach(a=>{
+      const count = state.people.filter(p=>p.currentAreaId===a.id).length;
+      const chip = document.createElement('span');
+      chip.className='chip';
+      chip.textContent = `${a.name}: ${count}名`;
+      summaryEl.appendChild(chip);
+    });
+  }
+
+  function personTile(p){
+    const el = document.createElement('div');
+    el.className='tile-person';
+    el.dataset.personId = p.id;
+    el.innerHTML = `
+      <div class="avatar" style="background:${p.color}">${initials(p.name)}</div>
+      <div>
+        <div style="font-weight:600">${escapeHtml(p.name)}</div>
+        <div class="timer" data-timer>${fmt(p.enteredAt? now()-p.enteredAt : null)}</div>
+      </div>
+      <span class="badge">在席</span>
+    `;
+    makeDraggable(el, p.id, {isFromList:false});
+    return el;
+  }
+
+  function initials(name){
+    // 日本語1-2文字 or ローマ字頭2
+    const m = name.trim();
+    if(/^[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]+$/u.test(m)){
+      return m.slice(0,2);
+    }
+    const parts = m.split(/\s+/);
+    return (parts[0][0]||'').toUpperCase() + (parts[1]?.[0]||'').toUpperCase();
+  }
+  function escapeHtml(s){return s.replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));}
+
+  // --- ドラッグ&ドロップ（Pointer Eventsベース, タッチ対応） ---
+  let drag = null;
+  function makeDraggable(handle, personId, opts){
+    handle.style.touchAction = 'none';
+    handle.addEventListener('pointerdown', (ev)=>{
+      if(ev.button!==0 && ev.pointerType!=="touch") return;
+      const p = state.people.find(x=>x.id===personId);
+      if(!p) return;
+      drag = {
+        id: personId,
+        isFromList: !!opts?.isFromList,
+        ghost: createGhost(handle),
+      };
+      moveGhost(ev.clientX, ev.clientY);
+      document.addEventListener('pointermove', onMove);
+      document.addEventListener('pointerup', onUp, {once:true});
+    });
+  }
+  function createGhost(fromEl){
+    const g = fromEl.cloneNode(true);
+    g.classList.add('drag-ghost');
+    g.style.width = fromEl.getBoundingClientRect().width + 'px';
+    document.body.appendChild(g);
+    return g;
+  }
+  function moveGhost(x,y){ if(drag?.ghost){ drag.ghost.style.left=x+'px'; drag.ghost.style.top=y+'px'; }}
+  function onMove(ev){ moveGhost(ev.clientX, ev.clientY); highlightDrop(ev); }
+  function onUp(ev){ finishDrag(ev); cleanupDrag(); }
+  function cleanupDrag(){ document.removeEventListener('pointermove', onMove); if(drag?.ghost){ drag.ghost.remove(); } drag=null; document.querySelectorAll('.area.drag-over').forEach(e=>e.classList.remove('drag-over')); }
+
+  function elementDropAreaAtPoint(x,y){
+    const el = document.elementFromPoint(x,y);
+    return el?.closest?.('.area');
+  }
+  function highlightDrop(ev){
+    document.querySelectorAll('.area.drag-over').forEach(e=>e.classList.remove('drag-over'));
+    const areaEl = elementDropAreaAtPoint(ev.clientX, ev.clientY);
+    if(areaEl) areaEl.classList.add('drag-over');
+  }
+  function finishDrag(ev){
+    const areaEl = elementDropAreaAtPoint(ev.clientX, ev.clientY);
+    if(!drag) return;
+    const person = state.people.find(p=>p.id===drag.id);
+    if(!person) return;
+
+    if(areaEl){
+      const areaId = areaEl.dataset.areaId;
+      assignPersonToArea(person, areaId);
+      render();
+    } else {
+      // ドロップ先なし → 未配置に戻す（人員リストへ）
+      closeStintIfAny(person);
+      person.currentAreaId = null;
+      person.enteredAt = null;
+      render();
+    }
+  }
+
+  function enableDropzone(areaEl, dropzone, areaId){ /* marker for semantics only */ }
+
+  // --- 滞在記録ロジック ---
+  function assignPersonToArea(person, areaId){
+    const ts = now();
+    if(person.currentAreaId === areaId){ return; }
+    // 既存滞在をクローズ
+    closeStintIfAny(person);
+    // 新規開始
+    person.currentAreaId = areaId;
+    person.enteredAt = ts;
+  }
+
+  function closeStintIfAny(person){
+    if(person.currentAreaId && person.enteredAt){
+      const end = now();
+      state.history.push({
+        id:nid(), personId: person.id, personName: person.name,
+        areaId: person.currentAreaId, areaName: areaNameById(person.currentAreaId),
+        start: person.enteredAt, end, durationMs: end - person.enteredAt
+      });
+    }
+  }
+
+  function areaNameById(id){ return state.areas.find(a=>a.id===id)?.name || '(削除済エリア)'; }
+
+  // --- タイマー更新（1秒ごと） ---
+  setInterval(()=>{
+    // ライブ滞在時間の表示更新
+    document.querySelectorAll('[data-timer]').forEach(el=>{
+      const pid = el.closest('[data-person-id]')?.dataset.personId;
+      const p = state.people.find(x=>x.id===pid);
+      if(p?.enteredAt){ el.textContent = fmt(now()-p.enteredAt); }
+    });
+    // 時計
+    document.getElementById('clock').textContent = new Date().toLocaleTimeString('ja-JP',{hour12:false});
+  }, 1000);
+
+  // --- 追加/削除 UI ---
+  document.getElementById('addArea').addEventListener('click', ()=>{
+    const name = prompt('エリア名');
+    if(!name) return;
+    state.areas.push({id:nid(), name:name.trim(), order: state.areas.length});
+    render();
+  });
+
+  document.getElementById('addPerson').addEventListener('click', addPersonByInput);
+  document.getElementById('newPersonName').addEventListener('keydown', (e)=>{ if(e.key==='Enter') addPersonByInput(); });
+  function addPersonByInput(){
+    const input = document.getElementById('newPersonName');
+    const name = input.value.trim();
+    if(!name) return;
+    const color = pickColor();
+    state.people.push({id:nid(), name, color, currentAreaId:null, enteredAt:null});
+    input.value='';
+    render();
+  }
+  function pickColor(){
+    const palette = ['#93c5fd','#fda4af','#fcd34d','#6ee7b7','#c4b5fd','#a7f3d0','#f9a8d4','#7dd3fc','#fdba74'];
+    const used = new Set(state.people.map(p=>p.color));
+    for(const c of palette){ if(!used.has(c)) return c; }
+    return palette[Math.floor(Math.random()*palette.length)];
+  }
+
+  // --- 履歴表示 & CSV ---
+  document.getElementById('historyBtn').addEventListener('click', ()=>{
+    const modal = document.getElementById('historyModal');
+    const wrap = document.getElementById('historyTableWrap');
+    const rows = state.history.slice().sort((a,b)=>a.start-b.start).map(h=>{
+      return `<tr>
+        <td>${escapeHtml(h.personName)}</td>
+        <td>${escapeHtml(h.areaName)}</td>
+        <td>${new Date(h.start).toLocaleString('ja-JP')}</td>
+        <td>${new Date(h.end).toLocaleString('ja-JP')}</td>
+        <td style="text-align:right">${fmt(h.durationMs)}</td>
+      </tr>`;
+    }).join('');
+    wrap.innerHTML = `<table><thead><tr><th>人員</th><th>エリア</th><th>開始</th><th>終了</th><th>滞在</th></tr></thead><tbody>${rows||'<tr><td colspan="5" style="color:var(--muted)">履歴がありません</td></tr>'}</tbody></table>`;
+    modal.showModal();
+  });
+  document.getElementById('closeHistory').addEventListener('click', ()=>document.getElementById('historyModal').close());
+
+  document.getElementById('exportCsv').addEventListener('click', ()=>{
+    // オープン中の滞在は一旦クローズしてエクスポート（エクスポート時点まで）
+    const tempClosed = [];
+    state.people.forEach(p=>{
+      if(p.currentAreaId && p.enteredAt){
+        const end = now();
+        const rec = {id:nid(), personId:p.id, personName:p.name, areaId:p.currentAreaId, areaName:areaNameById(p.currentAreaId), start:p.enteredAt, end, durationMs:end-p.enteredAt, _temp:true};
+        tempClosed.push(rec);
+      }
+    });
+    const all = state.history.concat(tempClosed);
+    const header = ['personId','personName','areaId','areaName','startISO','endISO','durationSec'];
+    const lines = [header.join(',')].concat(all.map(h=>[
+      h.personId, h.personName, h.areaId, h.areaName,
+      new Date(h.start).toISOString(), new Date(h.end).toISOString(), Math.round(h.durationMs/1000)
+    ].map(csvEscape).join(',')));
+    download(`workboard_${new Date().toISOString().replace(/[:.]/g,'-')}.csv`, lines.join('\n'));
+  });
+
+  // --- リセット ---
+  document.getElementById('resetBtn').addEventListener('click', ()=>{
+    if(!confirm('すべての配置と履歴をリセットしますか？')) return;
+    state.people.forEach(p=>{ p.currentAreaId=null; p.enteredAt=null; });
+    state.history=[];
+    saveState();
+    render();
+  });
+
+  // 初期描画
+  render();
+})();
+</script>
+</body>
+</html>
