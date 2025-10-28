@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>在籍管理デモ｜日付タブ＆特定列から作業者ID読込 → パネル配置</title>
+<style>
+  :root{
+    --bg:#f8fafc; --panel:#ffffff; --ink:#0f172a; --muted:#64748b; --accent:#2563eb; --border:#e2e8f0;
+    --area:#eef2ff; --chip:#e2e8f0; --danger:#ef4444; --ok:#16a34a;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 system-ui, -apple-system, Segoe UI, Roboto, Noto Sans JP, Helvetica, Arial}
+  .app{display:grid;grid-template-columns:320px 1fr;gap:16px;height:100%}
+  header{grid-column:1 / -1;display:flex;gap:12px;align-items:end;padding:12px 16px;border-bottom:1px solid var(--border);background:var(--panel);position:sticky;top:0;z-index:5;flex-wrap:wrap}
+  header .field{display:flex;flex-direction:column;gap:6px}
+  header label{font-size:12px;color:var(--muted)}
+  input,select,button{border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:#fff;color:var(--ink);outline:none}
+  input:focus,select:focus{border-color:var(--accent)}
+  button{background:var(--accent);color:#fff;cursor:pointer}
+  button.ghost{background:#fff;color:var(--ink)}
+  .left{padding:12px 16px;border-right:1px solid var(--border);overflow:auto;background:var(--panel)}
+  .right{padding:12px 16px;overflow:auto}
+  .hint{font-size:12px;color:var(--muted)}
+  .cards{display:grid;grid-template-columns:1fr;gap:8px;margin-top:8px}
+  .card{display:flex;align-items:center;gap:10px;padding:10px;border:1px dashed var(--border);border-radius:12px;background:#fff;cursor:grab}
+  .card.dragging{opacity:.6}
+  .mono{font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace}
+  .avatar{width:28px;height:28px;border-radius:8px;background:var(--chip);display:grid;place-items:center;font-weight:700}
+  .zones{display:grid;grid-template-columns:repeat(2,minmax(280px,1fr));gap:16px;min-height:400px}
+  .zone{background:var(--area);border:2px solid #c7d2fe;border-radius:16px;min-height:220px;padding:10px;position:relative}
+  .zone h3{margin:0 0 8px 0;font-size:13px;color:var(--muted)}
+  .droparea{display:grid;grid-template-columns:repeat(2, minmax(120px, 1fr));gap:8px;min-height:160px}
+  .slot{background:#fff;border:1px dashed var(--border);border-radius:12px;min-height:52px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+  .zone.dragover{outline:3px dashed var(--accent);outline-offset:-6px}
+  .badge{font-size:11px;padding:2px 6px;border-radius:999px;background:#e2e8f0;color:#334155}
+  .toolbar{display:flex;gap:8px;margin-left:auto}
+  .toast{position:fixed;right:16px;bottom:16px;background:#111827;color:#fff;padding:10px 14px;border-radius:10px;opacity:0;transform:translateY(8px);transition:.25s;z-index:50}
+  .toast.show{opacity:1;transform:translateY(0)}
+  .error{color:var(--danger)}
+  .ok{color:var(--ok)}
+</style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="field" style="min-width:320px;flex:1">
+        <label>スプレッドシートID（/d/ と /edit の間のID）</label>
+        <input id="sheetId" placeholder="例：1A2b3C...（置き換えてください）">
+      </div>
+      <div class="field">
+        <label>参照タブ（日付＝YYYY-MM-DD）</label>
+        <input id="date" type="date">
+      </div>
+      <div class="field" style="width:120px">
+        <label>列（作業者IDが入っている列）</label>
+        <input id="col" value="A" maxlength="2">
+      </div>
+      <div class="field" style="width:180px">
+        <label>ヘッダー行</label>
+        <select id="hasHeader">
+          <option value="1">1行目はヘッダー</option>
+          <option value="0">ヘッダーなし</option>
+        </select>
+      </div>
+      <div class="toolbar">
+        <button id="loadBtn">読み込み</button>
+        <button id="resetBtn" class="ghost">全員リセット</button>
+      </div>
+    </header>
+
+    <aside class="left">
+      <div class="hint">左のパネル（未配置） → 右のエリア枠へドラッグ & ドロップして配置します。</div>
+      <div class="cards" id="pool"></div>
+    </aside>
+
+    <main class="right">
+      <div class="zones">
+        <section class="zone" data-zone="A">
+          <h3>エリア A <span class="badge">ドロップで配置</span></h3>
+          <div class="droparea" data-drop="A"></div>
+        </section>
+        <section class="zone" data-zone="B">
+          <h3>エリア B <span class="badge">ドロップで配置</span></h3>
+          <div class="droparea" data-drop="B"></div>
+        </section>
+      </div>
+      <p class="hint" style="margin-top:10px">
+        ・同一作業者の<strong>重複配置は禁止</strong>です。<br>
+        ・カードをクリックすると、IDをコピーできます。
+      </p>
+      <div id="status" class="hint"></div>
+    </main>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+<script>
+(function(){
+  const $ = sel => document.querySelector(sel);
+  const $$ = sel => Array.from(document.querySelectorAll(sel));
+  const pool = $("#pool");
+  const status = $("#status");
+  const toast = $("#toast");
+
+  // 既定値（今日）
+  const today = new Date();
+  $("#date").value = today.toISOString().slice(0,10);
+  $("#col").value = "A";
+
+  // ドラッグ状態
+  let draggingId = null;
+  const placed = new Map(); // workerId -> zoneName
+
+  // CSV取得（単一列レンジ）
+  async function fetchWorkerIds(sheetId, dateStr, col, hasHeader){
+    // 例: https://docs.google.com/spreadsheets/d/{ID}/gviz/tq?tqx=out:csv&sheet=2025-10-28&range=A2:A999
+    const startRow = hasHeader ? 2 : 1;
+    const url = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(dateStr)}&range=${encodeURIComponent(col)}${startRow}:${encodeURIComponent(col)}9999`;
+
+    const res = await fetch(url, { cache: "no-store" });
+    if(!res.ok){
+      throw new Error(`読み込みに失敗しました（HTTP ${res.status}）。シートID/共有設定/タブ名（日付）を確認してください。`);
+    }
+    const text = await res.text();
+
+    // 単列CSVなので単純パース（空行除去）
+    const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    // もし "で囲まれていたら外す
+    const ids = lines.map(v => v.replace(/^"|"$/g,"").trim()).filter(v => v.length>0);
+
+    // 重複除去
+    const uniq = Array.from(new Set(ids));
+    if (uniq.length !== ids.length) {
+      showToast(`重複IDを検出：${ids.length - uniq.length}件を削除`, "error");
+    }
+    return uniq;
+  }
+
+  function showToast(msg, type="ok"){
+    toast.textContent = msg;
+    toast.className = `toast show`;
+    if(type === "error") toast.style.background = "#b91c1c";
+    else toast.style.background = "#111827";
+    setTimeout(()=> toast.classList.remove("show"), 2600);
+  }
+
+  function workerCard(workerId){
+    const el = document.createElement("div");
+    el.className = "card";
+    el.draggable = true;
+    el.dataset.workerId = workerId;
+
+    const av = document.createElement("div");
+    av.className = "avatar";
+    av.textContent = workerId.slice(0,1).toUpperCase();
+
+    const main = document.createElement("div");
+    const id = document.createElement("div");
+    id.className = "mono";
+    id.textContent = workerId;
+    const sub = document.createElement("div");
+    sub.className = "hint";
+    sub.textContent = "未配置";
+
+    main.appendChild(id);
+    main.appendChild(sub);
+    el.appendChild(av);
+    el.appendChild(main);
+
+    // drag handlers
+    el.addEventListener("dragstart", e => {
+      draggingId = workerId;
+      el.classList.add("dragging");
+      e.dataTransfer.setData("text/plain", workerId);
+      e.dataTransfer.effectAllowed = "move";
+    });
+    el.addEventListener("dragend", () => {
+      draggingId = null;
+      el.classList.remove("dragging");
+    });
+
+    // click = copy id
+    el.addEventListener("click", async () => {
+      try{
+        await navigator.clipboard.writeText(workerId);
+        showToast(`IDをコピー：${workerId}`);
+      }catch(e){
+        showToast(`コピーできませんでした`, "error");
+      }
+    });
+
+    return el;
+  }
+
+  function renderPool(ids){
+    pool.innerHTML = "";
+    placed.clear();
+    ids.forEach(id => pool.appendChild(workerCard(id)));
+    status.innerHTML = `読み込み結果：<strong>${ids.length}</strong> 名`;
+    // 右側のゾーンを初期化
+    $$(".droparea").forEach(da => da.innerHTML = "");
+  }
+
+  function setupDnD(){
+    $$(".zone").forEach(zone => {
+      zone.addEventListener("dragover", e => {
+        if (!draggingId) return;
+        e.preventDefault();
+        zone.classList.add("dragover");
+      });
+      zone.addEventListener("dragleave", () => zone.classList.remove("dragover"));
+      zone.addEventListener("drop", e => {
+        e.preventDefault();
+        zone.classList.remove("dragover");
+        if (!draggingId) return;
+
+        // 重複配置を禁止
+        if (placed.has(draggingId)) {
+          showToast(`重複配置はできません（${draggingId} は ${placed.get(draggingId)} に配置済み）`, "error");
+          return;
+        }
+
+        const zoneName = zone.dataset.zone;
+        const card = pool.querySelector(`.card[data-worker-id="${draggingId}"]`);
+        if (!card) {
+          // 既にどこかに移動済み（プール外からの再配置を許可しない簡易版）
+          showToast(`このデモではプール外→別エリアへの直接移動は不可です。一度リセットしてください。`, "error");
+          return;
+        }
+
+        // ゾーンのdropareaにスロットを作って配置
+        const drop = zone.querySelector(".droparea");
+        const slot = document.createElement("div");
+        slot.className = "slot";
+        // カードをクローンして表示（ゾーン側はドラッグ不可の表示専用）
+        const clone = card.cloneNode(true);
+        clone.draggable = false;
+        clone.style.cursor = "default";
+        clone.querySelector(".hint").textContent = `配置：エリア${zoneName}`;
+        slot.replaceChildren(clone);
+        drop.appendChild(slot);
+
+        // プールから削除
+        card.remove();
+        placed.set(draggingId, `エリア${zoneName}`);
+        showToast(`${draggingId} をエリア${zoneName}に配置`);
+      });
+    });
+  }
+
+  async function onLoad(){
+    const sheetId = $("#sheetId").value.trim();
+    const dateStr = $("#date").value.trim();
+    const col = $("#col").value.trim().toUpperCase();
+    const hasHeader = $("#hasHeader").value === "1";
+
+    if(!sheetId){ showToast("シートIDを入力してください","error"); return; }
+    if(!dateStr){ showToast("日付（タブ名）を指定してください","error"); return; }
+    if(!/^[A-Z]{1,2}$/.test(col)){ showToast("列は A, B, ... の形式で指定してください","error"); return; }
+
+    try{
+      const ids = await fetchWorkerIds(sheetId, dateStr, col, hasHeader);
+      if(ids.length === 0){
+        showToast("作業者IDが見つかりませんでした","error");
+      }
+      renderPool(ids);
+    }catch(e){
+      console.error(e);
+      showToast(e.message || "読み込みエラー","error");
+    }
+  }
+
+  function onReset(){
+    // 右の配置をすべて解除し、左に戻す（簡易：再読込を促す）
+    $$(".droparea").forEach(da => da.innerHTML = "");
+    placed.clear();
+    showToast("配置をクリアしました。必要なら再度「読み込み」を実行してください。");
+  }
+
+  $("#loadBtn").addEventListener("click", onLoad);
+  $("#resetBtn").addEventListener("click", onReset);
+  setupDnD();
+
+  // 便利：URLクエリで sheetId を渡せます ?sheet=XXXXX
+  const p = new URLSearchParams(location.search);
+  if(p.get("sheet")) $("#sheetId").value = p.get("sheet");
+})();
+</script>
+</body>
+</html>
